@@ -68,7 +68,7 @@ public class WorkflowTests
     {
         var workflow = new DisputeWorkflow(new SimulatedModel(), SampleData.CreateLedger(Now), TimeProvider.System);
 
-        Assert.True(await workflow.OpenAsync("maya", "T200", "This wasn't me.") is null);
+        Assert.Null(await workflow.OpenAsync("maya", "T200", "This wasn't me."));
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public class WorkflowTests
 
         var (dispute, _) = await OpenAsync("T100", "I was charged twice.", model);
 
-        Assert.False(dispute.Recommendation.Explanation.Contains("5,000"));
+        Assert.DoesNotContain("5,000", dispute.Recommendation.Explanation);
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public class WorkflowTests
         var (dispute, _) = await OpenAsync("T100", "I was charged twice.", model);
 
         Assert.Equal(DisputeCategory.DuplicateCharge, dispute.Category);
-        Assert.True(dispute.Audit.Any(a => a.Action == "Reply rejected"));
+        Assert.Contains(dispute.Audit, a => a.Action == "Reply rejected");
     }
 
     [Fact]
