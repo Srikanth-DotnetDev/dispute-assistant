@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\DisputeAssistant.Core\DisputeAssistant.Core.csproj" />
+  </ItemGroup>
+</Project>

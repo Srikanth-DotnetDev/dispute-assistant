@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispute desk</title>
+<style>
+:root{--ink:#17292c;--mute:#5a6d70;--line:#d5dedd;--bg:#f3f6f5;--card:#fff;--brand:#0e5a5f;--warn:#8a5300;--bad:#a12f2f;--good:#1d6b3c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:#0e2a2f;color:#f4f1e8;padding:16px 24px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline}
+h1{font-size:20px;margin:0}header span{color:#b9cfcd;font-size:14px}
+main{display:grid;grid-template-columns:340px 1fr;gap:24px;padding:24px;max-width:1160px;margin:auto}
+@media(max-width:800px){main{grid-template-columns:1fr;padding:16px}}
+h2{font-size:16px;margin:0 0 12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:20px}
+label{display:block;font-size:14px;margin:12px 0 4px}
+input,select,textarea,button{font:inherit;width:100%;padding:9px 10px;border:1px solid #9fb0b0;border-radius:6px;background:#fff;color:inherit}
+textarea{min-height:92px;resize:vertical}
+button{cursor:pointer;margin-top:14px;font-weight:600}
+.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #e0a02f;outline-offset:2px}
+.case{text-align:left;margin:0 0 8px;font-weight:400}.case[aria-current=true]{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
+.case b,.case small{display:block}.case small{color:var(--mute)}
+.verdict{font-size:22px;font-weight:700;margin:0}.Refund{color:var(--good)}.Deny{color:var(--bad)}.ManualReview{color:var(--warn)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+ol{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--line);padding:9px 0;display:grid;grid-template-columns:96px 1fr;gap:12px}
+li b{font-size:14px}li div{overflow-wrap:anywhere;min-width:0}li small{color:var(--mute);display:block}
+blockquote{margin:0 0 16px;padding:10px 14px;background:var(--bg);border-radius:6px;overflow-wrap:anywhere}
+#error{color:var(--bad);min-height:1.5em;margin:8px 0 0}.mute{color:var(--mute)}
+</style>
+</head>
+<body>
+<header><h1>Dispute desk</h1><span id="model"></span></header>
+<main>
+<div>
+<section><h2>Open a dispute</h2>
+<form id="open">
+<label for="customer">Customer</label><select id="customer"><option value="maya">Maya</option><option value="leo">Leo</option></select>
+<label for="txn">Charge</label><select id="txn"></select>
+<label for="msg">What the customer says</label><textarea id="msg" maxlength="2000" required>I was charged twice for the same coffee.</textarea>
+<button class="primary">Investigate</button><p id="error" role="alert"></p>
+</form></section>
+<section><h2>Cases</h2><div id="cases"><p class="mute">No cases yet.</p></div></section>
+</div>
+<div id="detail"><section><p class="mute">Open a dispute to see what the agents find.</p></section></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const words = {Refund:'Refund recommended', Deny:'Denial recommended', ManualReview:'Needs a closer look',
+  AwaitingApproval:'Waiting for a decision', Refunded:'Refunded', Denied:'Denied',
+  Unauthorized:'Not made by customer', DuplicateCharge:'Charged twice', NotReceived:'Never received', Unknown:'Unclear'};
+const money = n => n.toLocaleString('en-US', {style:'currency', currency:'USD'});
+// Text is always set with textContent, so customer messages can never run as HTML.
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+let current = null;
+
+async function call(url, body) {
+  const r = await fetch(url, body && {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || 'Something went wrong. Please try again.');
+  return data;
+}
+async function loadCharges() {
+  const list = await call(`/api/customers/${$('customer').value}/transactions`);
+  $('txn').replaceChildren(...list.map(t => el('option', {value:t.id, textContent:`${t.merchant}, ${money(t.amount)}, ${new Date(t.at).toLocaleDateString('en-US')}`})));
+}
+async function loadCases() {
+  const list = await call('/api/disputes');
+  if (list.length) $('cases').replaceChildren(...list.map(c => {
+    const b = el('button', {className:'case', onclick:() => show(c)}, el('b', {textContent:`${c.transaction.merchant}, ${money(c.transaction.amount)}`}), el('small', {textContent:words[c.status]}));
+    b.setAttribute('aria-current', c.id === current); return b;
+  }));
+}
+function show(c) {
+  current = c.id;
+  const p = c.recommendation.policy, box = el('section');
+  box.append(el('p', {className:`verdict ${p.outcome}`, textContent:words[p.outcome]}),
+    el('p', {textContent:c.recommendation.explanation}),
+    el('p', {className:'mute', textContent:`${words[c.category]} · Rule ${p.ruleId} · ${c.transaction.merchant} · ${money(c.transaction.amount)}`}),
+    el('blockquote', {textContent:c.message}));
+  if (c.decision) box.append(el('p', {}, el('b', {textContent:`${words[c.status]} by ${c.decision.decidedBy}. `}), c.decision.reason));
+  else {
+    const who = el('input', {id:'who', autocomplete:'name'}), why = el('input', {id:'why'}), err = el('p', {className:'Deny'});
+    err.setAttribute('role', 'alert');
+    const act = ok => async () => { try { show(await call(`/api/disputes/${c.id}/decision`, {approveRefund:ok, decidedBy:who.value, reason:why.value})); } catch (e) { err.textContent = e.message; } };
+    box.append(el('label', {htmlFor:'who', textContent:'Your name'}), who, el('label', {htmlFor:'why', textContent:'Reason for your decision'}), why,
+      el('div', {className:'row'}, el('button', {className:'primary', textContent:`Refund ${money(c.transaction.amount)}`, onclick:act(true)}), el('button', {textContent:'Deny dispute', onclick:act(false)})), err);
+  }
+  const log = el('section', {}, el('h2', {textContent:'How this was decided'}),
+    el('ol', {}, ...c.audit.map(a => el('li', {}, el('b', {textContent:a.actor}), el('div', {}, a.action.replaceAll('_', ' '), el('small', {textContent:a.detail}))))));
+  $('detail').replaceChildren(box, log); loadCases();
+}
+$('customer').onchange = loadCharges;
+$('open').onsubmit = async e => {
+  e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; $('error').textContent = '';
+  try { show(await call('/api/disputes', {customerId:$('customer').value, transactionId:$('txn').value, message:$('msg').value})); }
+  catch (x) { $('error').textContent = x.message; } finally { b.disabled = false; }
+};
+call('/api/model').then(m => $('model').textContent = m.name === 'simulated' ? 'Demo data, simulated AI' : `Demo data, AI model: ${m.name}`);
+loadCharges(); loadCases();
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build DisputeAssistant.sln --configuration Release
+      - run: dotnet test DisputeAssistant.sln --configuration Release --no-build
+      - run: dotnet run --project evals/DisputeAssistant.Evals --configuration Release --no-build
